@@ -1,7 +1,8 @@
 import { CATEGORIES, allowEntries, count, defang, extract, lookups, toCSV, toJSON, toSTIX } from "./extract.js";
 import { SAMPLE } from "./sample.js";
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_INPUT = 5 * 1024 * 1024;     // characters scanned; a file over this many bytes is refused
+const MAX_ROWS = 500;                  // rows drawn per type: copy and the exports carry all of them
 const $ = (selector) => document.querySelector(selector);
 
 const input = $("#input");
@@ -31,11 +32,15 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-const shown = (key, value) => (optDefang.checked ? defang(value, key) : value);
+// bidi overrides and zero-width characters (a path can hold U+202E) would make a value read as something else
+const visible = (s) => s.replace(/[\p{Cc}\p{Cf}]/gu,
+  (c) => `[U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
+const shown = (key, value) => visible(optDefang.checked ? defang(value, key) : value);
 
 function render() {
   const started = performance.now();
-  current = extract(input.value,
+  const size = input.value.length;
+  current = extract(size > MAX_INPUT ? input.value.slice(0, MAX_INPUT) : input.value,
     { includePrivate: optPrivate.checked, includeKnown: !optKnown.checked, allow: allowBox.value });
   const elapsed = performance.now() - started;
   const total = count(current);
@@ -48,13 +53,16 @@ function render() {
     summary.append(el("a", { class: "chip", href: `#cat-${key}` }, `${label} `, el("b", {}, String(items.length))));
 
     const list = el("ul", { class: "ioc-list" });
-    for (const item of items) {
+    for (const item of items.slice(0, MAX_ROWS)) {
       const pivots = lookups(key, item.value).map(([name, url]) =>
         el("a", { class: "lookup", href: url, target: "_blank", rel: "noopener noreferrer" }, name));
       list.append(el("li", {},
         el("code", {}, shown(key, item.value)),
         item.note ? el("span", { class: "note" }, item.note) : null,
         pivots.length ? el("span", { class: "lookups" }, ...pivots) : null));
+    }
+    if (items.length > MAX_ROWS) {
+      list.append(el("li", { class: "more" }, `${items.length - MAX_ROWS} more: copy or export to get them all`));
     }
     const copy = el("button", { type: "button", class: "ghost", "data-label": "copy" }, "copy");
     copy.addEventListener("click", () => copyText(items.map((i) => shown(key, i.value)).join("\n"), copy));
@@ -65,9 +73,10 @@ function render() {
 
   const { known, allowed } = current.hidden;
   const left = [known && `${known} well-known`, allowed && `${allowed} allow-listed`].filter(Boolean);
-  stats.textContent = total || left.length
+  const cut = size > MAX_INPUT ? ` · only the first 5 MB of ${(size / 1048576).toFixed(1)} MB scanned` : "";
+  stats.textContent = total || left.length || cut
     ? `${total} indicator${total === 1 ? "" : "s"}${left.length ? ` (${left.join(", ")} hidden)` : ""}` +
-      ` · ${elapsed.toFixed(1)} ms · 0 bytes sent`
+      ` · ${elapsed.toFixed(1)} ms · 0 bytes sent${cut}`
     : "";
   const entries = allowEntries(allowBox.value).length;
   $("#allow-count").textContent = entries ? `(${entries})` : "";
@@ -101,7 +110,7 @@ function download(filename, mime, text) {
 
 async function loadFile(file) {
   if (!file) return;
-  if (file.size > MAX_FILE_BYTES) {
+  if (file.size > MAX_INPUT) {
     stats.textContent = `${file.name} is larger than 5 MB`;
     return;
   }
