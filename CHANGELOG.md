@@ -6,10 +6,10 @@
 - Regex cost: the e-mail and domain patterns retried from every word boundary of a long dotted run, and
   the trailing-punctuation trim from every character of a long punctuation run, so crafted text took
   quadratic time (50 KB of `a.a.a.` 10.7 s, 200 KB 174 s; a URL ending in 50 KB of dots 3.6 s). Every
-  extractor is now linear: the slowest crafted 5 MB input in the probe set takes 4.4 s.
+  extractor is now linear: the slowest crafted 5 MB input in the probe set takes 3.4 s.
 - Size: pasted text had no limit, and every indicator became a list row with up to three links. A 5 MB
   paste of 382,716 IPs froze the tab for 43.7 s and built 2.3 million DOM nodes. The page now scans the
-  first 5 MB and says so in the status line, and draws at most 500 rows per type (9.3 s, 3,072 nodes);
+  first 5 MB and says so in the status line, and draws at most 500 rows per type (8.3 s, 3,072 nodes);
   copy and the exports still carry everything.
 - Display spoofing: a bidi override (U+202E) or zero-width character inside a URL or path made it read
   as something else. URLs now hold such characters percent-encoded, as a browser sends them; in other
@@ -40,7 +40,7 @@
 - JSON and CSV: `note` now also appears on domains, URLs and e-mail addresses (additive).
 
 ### Known limitations
-- A crafted 5 MB input still takes up to 4.4 s to scan, during which the page does not respond.
+- A crafted 5 MB input still takes up to 3.4 s to scan, during which the page does not respond.
 - Text past the first 5 MB is not scanned.
 - A host name never starts right after a label and a dot or hyphen, so a label over 63 characters
   (invalid in DNS) hides the name that follows it. E-mail local parts over 64 characters are not reported.

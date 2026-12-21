@@ -78,14 +78,14 @@ Measured with Node 26 on a desktop CPU, with crafted text (the tests pin the beh
 
 | Input | 0.2.0 | 0.3.0 |
 |---|---|---|
-| 50 KB of `a.a.a.…1` | 9.8 s | 0.07 s |
-| 50 KB of `a.a.a.…` (no `@`) | 10.7 s | 0.02 s |
-| a URL ending in 50 KB of dots | 3.6 s | 0.008 s |
-| 5 MB, slowest crafted input in the probe set | not measured (quadratic: 200 KB took 174 s) | 4.4 s |
-| 5 MB paste of 382,716 unique IPs, in the page | 43.7 s, 2.3 million DOM nodes | 9.3 s, 3,072 nodes |
+| 50 KB of `a.a.a.…1` | 9.8 s | 0.04 s |
+| 50 KB of `a.a.a.…` (no `@`) | 10.7 s | 0.03 s |
+| a URL ending in 50 KB of dots | 3.6 s | 0.009 s |
+| 5 MB, slowest crafted input in the probe set | not measured (quadratic: 200 KB took 174 s) | 3.4 s |
+| 5 MB paste of 382,716 unique IPs, in the page | 43.7 s, 2.3 million DOM nodes | 8.3 s, 3,072 nodes |
 
 Known limitations:
-- A crafted 5 MB input still takes up to 4.4 s to scan, and the page does not respond meanwhile. Of the 9.3 s for the 5 MB paste above, 1.4 s is the scan; the rest is mostly the browser laying out the text area.
+- A crafted 5 MB input still takes up to 3.4 s to scan, and the page does not respond meanwhile. Of the 8.3 s for the 5 MB paste above, 1.2 s is the scan; the rest is mostly the browser laying out the text area.
 - Text past the first 5 MB is not scanned; an indicator cut at that point is lost or reported cut.
 - A host name never starts right after another label and a dot or hyphen. A label longer than 63 characters (invalid in DNS) therefore hides the name after it: in `<70 x's>.evil.com` 0.2.0 reported `evil.com`, 0.3.0 nothing.
 - An e-mail address with a local part over 64 characters (invalid per RFC 5321) is not reported.
