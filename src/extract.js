@@ -72,8 +72,8 @@ const RX = {
   ipv6: /(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:]|\/\d)/gi,
   cidr: /(?<!\d\.)\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\/(?:3[0-2]|[12]?\d)(?![\w/-]|\.\w)|(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\/(?:12[0-8]|1[01]\d|[1-9]?\d)(?![\w/-]|\.\w)/gi,
   // subdomain labels may contain "_" (dl_dir.qq.com); the registrable name and TLD may not. A name never starts
-  // right after a label and a dot or hyphen: retrying from there made a long dotted run cost quadratic time
-  domains: /\b(?<![a-z0-9_][.-])(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)(?:[a-z]{2,24}|xn--[a-z0-9]{2,59})\b(?![-_])/gi,
+  // right after a label and a dot or hyphens: retrying from there made a long dotted run cost quadratic time
+  domains: /\b(?<![a-z0-9_](?:\.|-+))(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)(?:[a-z]{2,24}|xn--[a-z0-9]{2,59})\b(?![-_])/gi,
   sha512: /\b[a-f0-9]{128}\b/gi,
   sha256: /\b[a-f0-9]{64}\b/gi,
   sha1: /\b[a-f0-9]{40}\b/gi,

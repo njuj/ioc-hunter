@@ -14,6 +14,7 @@ const timed = (text) => {
 
 test("a long dotted run without a TLD is scanned in linear time", () => {
   assert.ok(timed("a.".repeat(50_000) + "1") < 1500);         // 0.1 s; quadratic before, about 40 s
+  assert.ok(timed("a--a.".repeat(20_000) + "1") < 1500);
 });
 
 test("a URL ending in a long run of dots is trimmed in linear time", () => {
