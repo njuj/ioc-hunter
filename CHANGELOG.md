@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+### Output
+- Web page: the copy button says "copied" without a check mark, and the privacy note loses its lock
+  emoji. Exports are unchanged.
+
 ## 0.3.0
 
 ### Security

@@ -1,6 +1,6 @@
 {
   "name": "ioc-hunter",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Extract, defang and export indicators of compromise from any text. 100% client-side.",
   "type": "module",
   "private": true,
