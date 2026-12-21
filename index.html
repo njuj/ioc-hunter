@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- connect-src 'none': the browser itself guarantees this page cannot send what you paste anywhere -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'">
   <meta name="referrer" content="no-referrer">
   <title>IOC Hunter</title>
   <meta name="description" content="Extract, defang and export indicators of compromise from any text. 100% client-side.">
@@ -56,7 +56,7 @@
           <div class="tools" id="exports" hidden>
             <button type="button" id="copy-all" data-label="copy all">copy all</button>
             <button type="button" id="dl-csv">csv</button>
-            <button type="button" id="dl-stix" title="STIX 2.1 bundle for MISP, OpenCTI and TIPs">stix</button>
+            <button type="button" id="dl-stix" title="STIX 2.1 bundle for MISP, OpenCTI and TIPs (private, documentation and special-use addresses are left out)">stix</button>
             <button type="button" id="dl-json" class="primary">json</button>
           </div>
         </div>

@@ -41,8 +41,8 @@ test("full sample report", () => {
 });
 
 test("filenames are not domains", () => {
-  assert.deepEqual(extract("ran update.exe, payload.dll and gate.php from evil.example.com").domains,
-    [{ value: "evil.example.com" }]);
+  assert.deepEqual(values(extract("ran update.exe, payload.dll and gate.php from evil.example.com").domains),
+    ["evil.example.com"]);
 });
 
 test("hash lengths never bleed into each other", () => {

@@ -24,9 +24,9 @@ On **158 real ESET threat reports** it finds 100% of the hashes, domains, IPs an
 - **Detection names are not domains:** `Win64/Agent.BT` and `Linux/SSHDoor.CA` sit in every vendor table, and `.bt` and `.ca` are real TLDs
 - **Well-known sites hidden** (toggle): the reference links in a report's footnotes (MITRE, NVD, vendor blogs) are left out. Platforms attackers host on (GitHub, Google, Twitter, Telegram) hide only their bare home page, so `github.com/evil/loader` or a Google search URL used as a dead drop stays in. Anything the author defanged is always kept
 - **Allow-list** your own domains, IPs and IPv4 ranges so they never show up; it is saved in this browser only
-- **IP scoping:** private, loopback, link-local, CGNAT, unique-local and reserved ranges (v4 and v6) are hidden by default; documentation ranges are labelled
+- **IP scoping:** private, loopback, link-local, CGNAT, unique-local and reserved ranges (v4 and v6) are hidden by default; documentation ranges are labelled, and so are names that never resolve on the internet (`example.com`, `.test`, `.invalid`, `.localhost`, `.local`, `home.arpa`) and URLs to private addresses
 - **Pivots:** one-click VirusTotal, AbuseIPDB, Shodan, urlscan, NVD and MITRE lookups per indicator
-- **Export** to a STIX 2.1 bundle (MISP, OpenCTI and most TIPs import it), JSON or CSV, or copy per category or everything at once
+- **Export** to a STIX 2.1 bundle (MISP, OpenCTI and most TIPs import it), JSON or CSV, or copy per category or everything at once. Anything labelled private, documentation or special-use stays out of the STIX bundle: shared as an indicator, it would make others block their own networks
 - Drag-and-drop `.txt` / `.log` / `.eml` / `.md` / `.adoc` files
 
 ## Security model
@@ -36,8 +36,11 @@ This tool parses hostile input by design, so it is built to be safe to point at 
 | Threat | Mitigation |
 |---|---|
 | Pasted data being exfiltrated | CSP `connect-src 'none'`: the browser blocks `fetch`, XHR, WebSocket and beacons from this origin (you can check in DevTools: `fetch()` fails) |
-| XSS from a malicious report | Untrusted text is rendered **only** through DOM text nodes (`append`, `textContent`), never `innerHTML`. CSP also forbids inline scripts and styles |
-| CSV / formula injection in exports | Cells starting with `= + - @` are prefixed with `'`, so Excel and Sheets never execute them |
+| XSS from a malicious report | Untrusted text is rendered **only** through DOM text nodes (`append`, `textContent`), never `innerHTML`. CSP also forbids inline scripts and styles, and requires Trusted Types, so a browser that supports them refuses any string assigned to `innerHTML` |
+| Text that reads as something else | A bidi override or zero-width character inside a URL is percent-encoded, as a browser would send it (`%E2%80%AE`). In any other value the page and copied text show it as `[U+202E]`; the exports keep the value as found |
+| CSV / formula injection in exports | Cells starting with `= + - @` are prefixed with `'`, so Excel and Sheets never execute them. A cell holding `;` is quoted, so a reader that splits on semicolons (many European locales) does not start a new cell there |
+| Defanged output turning live | `http` becomes `hxxp` and `ftp` becomes `fxp`, so a URL without a dot in its host (`ftp://intranet/`) is not left clickable |
+| Huge or crafted input | Every extractor runs in time linear in the input. The page scans the first 5 MB of what you paste and says so, refuses larger files, and draws at most 500 rows per type (copy and the exports carry them all) |
 | Allow-list | Kept in `localStorage` of this page only; it never leaves the browser either |
 | Referrer leakage on lookups | `<meta name="referrer" content="no-referrer">` + `rel="noopener noreferrer"` |
 | Supply chain | No dependencies, no build step, no CDN. What's in the repo is exactly what runs |
@@ -65,7 +68,33 @@ git clone --depth 1 https://github.com/eset/malware-ioc ../eset
 node scripts/eset-eval.mjs src/extract.js ../eset --show
 ```
 
+0.3.0 was measured again on a clone of 2026-12-15, where the eval reads 152 report folders: 4,906 hashes, 1,152 domains, 958 IPs and 343 URLs, all found, as by 0.2.0 on the same clone. The only change in what is reported there: three dotted quads taken from two certificate-policy OIDs (`1.3.6.1.4.1.6449…`) are no longer IPv4 addresses. On Python 3.12's standard library (690 files outside the test folders, 11 MB) both versions report the same 386 domains; 0.3.0 reports 5 fewer IPv4 addresses (3 with private ranges hidden), all parts of longer dotted numbers (OIDs, a DOI, an `ip6.arpa` name).
+
 The STIX export is checked in CI by the OASIS reference validator, `stix2_validator --strict`, on a bundle with every object type ioc-hunter writes (`scripts/stix-bundle.mjs`).
+
+## Limits
+
+Measured with Node 26 on a desktop CPU, with crafted text (the tests pin the behaviour, not the times):
+
+| Input | 0.2.0 | 0.3.0 |
+|---|---|---|
+| 50 KB of `a.a.a.…1` | 9.8 s | 0.04 s |
+| 50 KB of `a.a.a.…` (no `@`) | 10.7 s | 0.03 s |
+| a URL ending in 50 KB of dots | 3.6 s | 0.009 s |
+| 5 MB, slowest crafted input in the probe set | not measured (quadratic: 200 KB took 174 s) | 3.4 s |
+| 5 MB paste of 382,716 unique IPs, in the page | 43.7 s, 2.3 million DOM nodes | 8.3 s, 3,072 nodes |
+
+Known limitations:
+- A crafted 5 MB input still takes up to 3.4 s to scan, and the page does not respond meanwhile. Of the 8.3 s for the 5 MB paste above, 1.2 s is the scan; the rest is mostly the browser laying out the text area.
+- Text past the first 5 MB is not scanned; an indicator cut at that point is lost or reported cut.
+- A host name never starts right after another label and a dot or hyphen. A label longer than 63 characters (invalid in DNS) therefore hides the name after it: in `<70 x's>.evil.com` 0.2.0 reported `evil.com`, 0.3.0 nothing.
+- An e-mail address with a local part over 64 characters (invalid per RFC 5321) is not reported.
+- An IPv4 address right after "version" or "build" (`Version=4.0.0.0`), or inside a longer dotted number (`1.2.3.4.5`), is not reported.
+- A URL host in another script, such as a Cyrillic letter that looks like a Latin one, is shown as written, not as punycode.
+- Windows binaries named in a report (`cmd.exe`, `rundll32.exe`) are file names like any other, and go into the STIX bundle as `file:name` indicators.
+- URLs with an IPv6 host (`http://[2001:db8::1]/`) are not extracted as URLs; the address itself is.
+- STIX ids are random, so exporting the same text twice gives different ids.
+- Browsers without Trusted Types support ignore that part of the CSP; the code still writes text nodes only.
 
 ## Run it
 
@@ -88,7 +117,7 @@ src/extract.js    pure extraction / refang / defang / STIX + CSV + JSON export (
 src/tlds.js       the IANA root zone TLD list (regenerate command inside)
 src/app.js        DOM wiring: rendering via text nodes, clipboard, downloads, drag & drop
 src/sample.js     fictional incident report (reserved domains, TEST-NET IPs, BIP-173 example address)
-test/             node:test suite for extract.js, including cases taken from real reports
+test/             node:test suite for extract.js: cases taken from real reports, and hostile input
 scripts/          eset-eval.mjs (accuracy on ESET's reports), stix-bundle.mjs (input for the STIX validator)
 ```
 

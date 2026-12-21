@@ -103,13 +103,13 @@ test("STIX patterns", () => {
 test("STIX bundle", () => {
   let n = 0;
   const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
-  const doc = JSON.parse(toSTIX(extract("evil.example.com CVE-2024-3400 T1059.001 bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"),
+  const doc = JSON.parse(toSTIX(extract("8.8.8.8 CVE-2024-3400 T1059.001 bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"),
     { now: new Date("2026-11-21T00:00:00Z"), uuid }));
   assert.equal(doc.type, "bundle");
   assert.deepEqual(doc.objects.map((o) => o.type), ["indicator", "vulnerability", "attack-pattern"]);
   const [ind, vuln, ap] = doc.objects;
   assert.equal(ind.id, "indicator--00000000-0000-4000-8000-000000000001");
-  assert.equal(ind.pattern, "[domain-name:value = 'evil.example.com']");
+  assert.equal(ind.pattern, "[ipv4-addr:value = '8.8.8.8']");
   assert.equal(ind.valid_from, "2026-11-21T00:00:00.000Z");
   assert.equal(ind.spec_version, "2.1");
   assert.deepEqual(vuln.external_references, [{ source_name: "cve", external_id: "CVE-2024-3400" }]);

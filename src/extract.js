@@ -63,13 +63,17 @@ const PLATFORM = new Set((
 
 const RX = {
   urls: /\b(?:https?|ftp):\/\/[^\s"'<>()[\]{}|\\^`]+/gi,
-  emails: /\b[a-z0-9._%+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,24}\b/gi,
-  // a v4 address followed by /prefix is a range, reported under cidr
-  ipv4: /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b(?!\/(?:3[0-2]|[12]?\d)(?![\w/-]|\.\w))/g,
+  // the local part is at most 64 characters (RFC 5321); unbounded, a long dotted run without "@" was rescanned
+  // from each of its word boundaries
+  emails: /\b[a-z0-9._%+-]{1,64}@(?:[a-z0-9-]+\.)+[a-z]{2,24}\b/gi,
+  // a v4 address followed by /prefix is a range, reported under cidr; one inside a longer dotted number is an OID
+  // or a version (1.3.6.1.4.1.311)
+  ipv4: /(?<!\d\.)\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b(?!\.\d|\/(?:3[0-2]|[12]?\d)(?![\w/-]|\.\w))/g,
   ipv6: /(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:]|\/\d)/gi,
-  cidr: /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\/(?:3[0-2]|[12]?\d)(?![\w/-]|\.\w)|(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\/(?:12[0-8]|1[01]\d|[1-9]?\d)(?![\w/-]|\.\w)/gi,
-  // subdomain labels may contain "_" (dl_dir.qq.com); the registrable name and TLD may not
-  domains: /\b(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)(?:[a-z]{2,24}|xn--[a-z0-9]{2,59})\b(?![-_])/gi,
+  cidr: /(?<!\d\.)\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\/(?:3[0-2]|[12]?\d)(?![\w/-]|\.\w)|(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\/(?:12[0-8]|1[01]\d|[1-9]?\d)(?![\w/-]|\.\w)/gi,
+  // subdomain labels may contain "_" (dl_dir.qq.com); the registrable name and TLD may not. A name never starts
+  // right after a label and a dot or hyphens: retrying from there made a long dotted run cost quadratic time
+  domains: /\b(?<![a-z0-9_](?:\.|-+))(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)(?:[a-z]{2,24}|xn--[a-z0-9]{2,59})\b(?![-_])/gi,
   sha512: /\b[a-f0-9]{128}\b/gi,
   sha256: /\b[a-f0-9]{64}\b/gi,
   sha1: /\b[a-f0-9]{40}\b/gi,
@@ -82,7 +86,12 @@ const RX = {
   registry: /\b(?:HKEY_(?:LOCAL_MACHINE|CURRENT_USER|CLASSES_ROOT|USERS|CURRENT_CONFIG)|HK(?:LM|CU|CR|U))\\[\w\\.{}-]+/g,
 };
 
-const TRAILING_PUNCTUATION = /[.,;:!?)\]'"]+$/;
+// a loop rather than /[.,;:!?)\]'"]+$/, which retries from every character of a long run (quadratic)
+const trimTrailing = (s) => {
+  let end = s.length;
+  while (end && `.,;:!?)]'"`.includes(s[end - 1])) end--;
+  return s.slice(0, end);
+};
 const TRIMMED = new Set(["urls", "paths", "registry"]);
 const LOWERCASED = new Set(["domains", "emails", "md5", "sha1", "sha256", "sha512", "ipv6", "cidr"]);
 const HIDDEN_SCOPES = new Set(["private", "loopback", "link-local", "cgnat", "reserved"]);
@@ -97,6 +106,7 @@ export function refang(text) {
     .replace(/`\+|\+`/g, "`")
     .replace(/\\([[\]().:@])/g, "$1")
     .replace(/\bh(?:xx|XX|\*\*)p(s?)(?=:|\[:\])/g, "http$1")
+    .replace(/\bfxp(?=:|\[:\])/gi, "ftp")
     .replace(/\[:\]\/\/|\[:\/\/\]/g, "://")
     .replace(/\[:\]/g, ":")
     .replace(/ ?(?:\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)|\{dot\}) ?/gi, ".")
@@ -107,7 +117,7 @@ export function refang(text) {
 export function defang(value, key) {
   if (!DEFANGABLE.has(key)) return value;
   if (key === "ipv6" || (key === "cidr" && value.includes(":"))) return value.replace(/:/g, "[:]");
-  return value.replace(/^http/i, "hxxp").replace(/\./g, "[.]").replace(/@/g, "[@]");
+  return value.replace(/^http/i, "hxxp").replace(/^ftp/i, "fxp").replace(/\./g, "[.]").replace(/@/g, "[@]");
 }
 
 export function ipScope(ip) {
@@ -147,7 +157,21 @@ export function ipv6Scope(ip) {
   return "public";
 }
 
+// names that never resolve on the internet (RFC 2606, 6761, 6762, 8375)
+const DOCUMENTATION_NAME = /(?:^|\.)example(?:\.(?:com|net|org))?$/;
+const SPECIAL_USE_NAME = /(?:^|\.)(?:test|invalid|localhost|local|home\.arpa)$/;
+
 const scopeOf = (key, value) => {
+  if (key === "domains" || key === "urls" || key === "emails") {
+    const host = hostOf(key, value);
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return ipScope(host);
+    if (host.startsWith("[")) {
+      const ip = host.slice(1, -1);
+      return ipv6Groups(ip) ? ipv6Scope(ip) : ip === "::1" ? "loopback" : "reserved";
+    }
+    if (DOCUMENTATION_NAME.test(host)) return "documentation";
+    return SPECIAL_USE_NAME.test(host) ? "special-use" : "public";
+  }
   const ip = value.split("/")[0];
   return key === "ipv6" || (key === "cidr" && ip.includes(":")) ? ipv6Scope(ip) : ipScope(ip);
 };
@@ -247,10 +271,12 @@ export function extract(input, { includePrivate = false, includeKnown = false, a
 
   for (const [key, rx] of Object.entries(RX)) {
     for (const match of text.matchAll(rx)) {
-      let value = TRIMMED.has(key) ? match[0].replace(TRAILING_PUNCTUATION, "") : match[0];
+      let value = TRIMMED.has(key) ? trimTrailing(match[0]) : match[0];
       let note;
       if (LOWERCASED.has(key)) value = value.toLowerCase();
       if (key === "cves") value = value.toUpperCase();
+      // a bidi override or zero-width character would change how the URL reads; encoded as a browser sends it
+      if (key === "urls") value = value.replace(/[\p{Cc}\p{Cf}]/gu, encodeURIComponent);
       if (key === "urls" || key === "emails") hostsInContext.add(hostOf(key, value.toLowerCase()));
       if (key === "domains") {
         const labels = value.split(".");
@@ -277,6 +303,12 @@ export function extract(input, { includePrivate = false, includeKnown = false, a
         const ip = value.split("/")[0];
         if (ip.includes(":") && !ipv6Groups(ip)) continue;
       }
+      const before = key === "ipv4" ? text.slice(Math.max(0, match.index - 12), match.index) : "";
+      if (/\b(?:version|build)[\s=:]*$/i.test(before)) continue;           // Version=4.0.0.0 in .NET assembly names
+      if (key === "domains" || key === "urls" || key === "emails") {
+        const scope = scopeOf(key, value);
+        if (scope !== "public") note = scope;
+      }
       if (key === "ipv4" || key === "ipv6" || key === "cidr") {
         const scope = scopeOf(key, value);
         if (HIDDEN_SCOPES.has(scope) && !includePrivate) {
@@ -297,9 +329,10 @@ export function count(results) {
 }
 
 // A cell starting with = + - @ is executed as a formula by Excel/Sheets: neutralise it (CSV injection).
+// A ";" is quoted too: where it is the list separator (many European locales) it would start a new cell.
 function csvCell(raw) {
   const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return /[",;\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function toCSV(results, { defanged = false } = {}) {
@@ -339,7 +372,8 @@ export function stixPattern(key, value) {
     case "files": return `[file:name = ${quote(value)}]`;
     case "paths": {
       const i = value.lastIndexOf("\\");
-      return `[file:name = ${quote(value.slice(i + 1))} AND file:parent_directory_ref.path = ${quote(value.slice(0, i))}]`;
+      const dir = i === 2 ? value.slice(0, 3) : value.slice(0, i);   // a file at the drive root: "C:\", not "C:"
+      return `[file:name = ${quote(value.slice(i + 1))} AND file:parent_directory_ref.path = ${quote(dir)}]`;
     }
     case "registry": {
       const [hive, ...rest] = value.split("\\");
@@ -368,10 +402,10 @@ export function toSTIX(results, { now = new Date(), uuid = () => crypto.randomUU
           external_references: [{ source_name: "mitre-attack", external_id: value }] });
       } else {
         const pattern = stixPattern(key, value);
-        if (!pattern) continue;
-        objects.push({ ...common("indicator"), name: value, description: `${label} extracted by ioc-hunter` +
-          (note ? ` (${note})` : ""), indicator_types: ["malicious-activity"], pattern, pattern_type: "stix",
-          pattern_version: "2.1", valid_from: ts });
+        // a private, documentation or special-use address shared as an indicator makes others block their own networks
+        if (!pattern || note) continue;
+        objects.push({ ...common("indicator"), name: value, description: `${label} extracted by ioc-hunter`,
+          indicator_types: ["malicious-activity"], pattern, pattern_type: "stix", pattern_version: "2.1", valid_from: ts });
       }
     }
   }
