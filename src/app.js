@@ -88,7 +88,7 @@ function render() {
 async function copyText(text, button) {
   try {
     await navigator.clipboard.writeText(text);
-    flash(button, "copied ✓");
+    flash(button, "copied");
   } catch {
     flash(button, "blocked");
   }
